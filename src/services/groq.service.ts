@@ -3,6 +3,9 @@ import { logger } from '../utils/logger.js';
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
+// Modelo configurável via .env; o Groq aposenta modelos com frequência
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+
 export interface AnaliseResultado {
     aprovado: boolean;
     feedback: string;
@@ -34,7 +37,7 @@ export async function analisarRespostaProgramacao(
                     content: prompt,
                 },
             ],
-            model: 'llama-3.3-70b-versatile',
+            model: GROQ_MODEL,
             temperature: 0.1, // Baixa temperatura para análise mais objetiva
             response_format: { type: 'json_object' }, // Forçar resposta JSON
         });
@@ -88,7 +91,7 @@ export async function gerarMensagemPersonalizadaIdoso(
                     content: prompt,
                 },
             ],
-            model: 'llama-3.3-70b-versatile',
+            model: GROQ_MODEL,
             temperature: 0.7, // Um pouco mais criativo para a mensagem
             response_format: { type: 'json_object' },
         });

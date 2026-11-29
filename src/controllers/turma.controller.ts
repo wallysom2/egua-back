@@ -12,6 +12,79 @@ import {
 } from '../schema/turma.schema.js';
 
 // =============================================
+// TURMA PADRÃO / TRILHA INICIAL
+// =============================================
+
+/**
+ * Obter trilha inicial (turma padrão) com progresso do aluno
+ * GET /turmas/trilha-inicial
+ */
+export async function obterTrilhaInicial(req: Request, res: Response): Promise<void> {
+    try {
+        const alunoId = req.usuario?.id;
+        if (!alunoId) {
+            res.status(401).json({ message: 'Não autenticado' });
+            return;
+        }
+
+        const resultado = await turmaService.obterTrilhaInicial(alunoId);
+
+        if (!resultado.success) {
+            res.status(404).json({ message: resultado.message });
+            return;
+        }
+
+        res.json(resultado);
+    } catch (error) {
+        console.error('[ERROR] Erro ao obter trilha inicial:', error);
+        res.status(500).json({ message: 'Erro ao obter trilha inicial' });
+    }
+}
+
+/**
+ * Obter turma padrão (informações)
+ * GET /turmas/padrao
+ */
+export async function obterTurmaPadrao(req: Request, res: Response): Promise<void> {
+    try {
+        const turma = await turmaService.buscarTurmaPadrao();
+
+        if (!turma) {
+            res.status(404).json({ message: 'Nenhuma turma padrão configurada' });
+            return;
+        }
+
+        res.json(turma);
+    } catch (error) {
+        console.error('[ERROR] Erro ao obter turma padrão:', error);
+        res.status(500).json({ message: 'Erro ao obter turma padrão' });
+    }
+}
+
+/**
+ * Definir turma como padrão (apenas desenvolvedores)
+ * POST /turmas/:id/definir-padrao
+ */
+export async function definirTurmaPadrao(req: Request, res: Response): Promise<void> {
+    try {
+        const { id } = req.params;
+        const tipoUsuario = req.usuario?.tipo;
+
+        if (tipoUsuario !== 'desenvolvedor') {
+            res.status(403).json({ message: 'Apenas desenvolvedores podem definir turma padrão' });
+            return;
+        }
+
+        const turma = await turmaService.definirTurmaPadrao(id as string);
+
+        res.json({ message: 'Turma definida como padrão', turma });
+    } catch (error) {
+        console.error('[ERROR] Erro ao definir turma padrão:', error);
+        res.status(500).json({ message: 'Erro ao definir turma padrão' });
+    }
+}
+
+// =============================================
 // CRUD DE TURMA
 // =============================================
 
@@ -82,7 +155,7 @@ export async function buscarTurma(req: Request, res: Response): Promise<void> {
 
         // Se for professor ou desenvolvedor, verificar propriedade
         const professorId = userTipo === 'aluno' ? undefined : userId;
-        const turma = await turmaService.buscarTurmaPorId(id, professorId);
+        const turma = await turmaService.buscarTurmaPorId(id as string, professorId);
 
         if (!turma) {
             res.status(404).json({ message: 'Turma não encontrada' });
@@ -103,9 +176,10 @@ export async function buscarTurma(req: Request, res: Response): Promise<void> {
 export async function atualizarTurma(req: Request, res: Response): Promise<void> {
     try {
         const { id } = req.params;
-        const professorId = req.usuario?.id;
+        const usuarioId = req.usuario?.id;
+        const tipoUsuario = req.usuario?.tipo;
 
-        if (!professorId) {
+        if (!usuarioId) {
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
@@ -119,7 +193,7 @@ export async function atualizarTurma(req: Request, res: Response): Promise<void>
             return;
         }
 
-        const turma = await turmaService.atualizarTurma(id, professorId, validacao.data);
+        const turma = await turmaService.atualizarTurma(id as string, usuarioId, validacao.data, tipoUsuario);
 
         if (!turma) {
             res.status(404).json({ message: 'Turma não encontrada' });
@@ -152,7 +226,7 @@ export async function desativarTurma(req: Request, res: Response): Promise<void>
         // Professores só podem excluir suas próprias turmas
         const professorId = userTipo === 'desenvolvedor' ? undefined : userId;
 
-        const turma = await turmaService.desativarTurma(id, professorId);
+        const turma = await turmaService.desativarTurma(id as string, professorId);
 
         if (!turma) {
             res.status(404).json({ message: 'Turma não encontrada ou sem permissão' });
@@ -176,19 +250,14 @@ export async function desativarTurma(req: Request, res: Response): Promise<void>
  */
 export async function entrarNaTurma(req: Request, res: Response): Promise<void> {
     try {
-        console.log('[DEBUG] entrarNaTurma - Body recebido:', JSON.stringify(req.body));
-        console.log('[DEBUG] entrarNaTurma - Usuario:', req.usuario);
-
         const alunoId = req.usuario?.id;
         if (!alunoId) {
-            console.log('[DEBUG] entrarNaTurma - Usuário não autenticado');
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
 
         const validacao = entrarTurmaSchema.safeParse(req.body);
         if (!validacao.success) {
-            console.log('[DEBUG] entrarNaTurma - Validação falhou:', validacao.error.errors);
             res.status(400).json({
                 message: 'Dados inválidos',
                 errors: validacao.error.errors,
@@ -196,14 +265,10 @@ export async function entrarNaTurma(req: Request, res: Response): Promise<void> 
             return;
         }
 
-        console.log('[DEBUG] entrarNaTurma - Código validado:', validacao.data.codigo_acesso);
-
         const resultado = await turmaService.entrarNaTurma(
             alunoId,
             validacao.data.codigo_acesso
         );
-
-        console.log('[DEBUG] entrarNaTurma - Resultado do service:', resultado);
 
         if (!resultado.success) {
             res.status(400).json({ message: resultado.message });
@@ -251,7 +316,7 @@ export async function listarAlunos(req: Request, res: Response): Promise<void> {
             return;
         }
 
-        const alunos = await turmaService.listarAlunosTurma(id, professorId);
+        const alunos = await turmaService.listarAlunosTurma(id as string, professorId);
 
         if (alunos === null) {
             res.status(404).json({ message: 'Turma não encontrada' });
@@ -279,7 +344,7 @@ export async function removerAluno(req: Request, res: Response): Promise<void> {
             return;
         }
 
-        const resultado = await turmaService.removerAlunoDaTurma(id, alunoId, professorId);
+        const resultado = await turmaService.removerAlunoDaTurma(id as string, alunoId as string, professorId);
 
         if (!resultado.success) {
             res.status(400).json({ message: resultado.message });
@@ -304,7 +369,7 @@ export async function removerAluno(req: Request, res: Response): Promise<void> {
 export async function listarExercicios(req: Request, res: Response): Promise<void> {
     try {
         const { id } = req.params;
-        const exercicios = await turmaService.listarExerciciosTurma(id);
+        const exercicios = await turmaService.listarExerciciosTurma(id as string);
         res.json(exercicios);
     } catch (error) {
         console.error('[ERROR] Erro ao listar exercícios:', error);
@@ -336,7 +401,7 @@ export async function adicionarExercicio(req: Request, res: Response): Promise<v
         }
 
         const turmaExercicio = await turmaService.adicionarExercicioTurma(
-            id,
+            id as string,
             professorId,
             validacao.data
         );
@@ -368,8 +433,8 @@ export async function removerExercicio(req: Request, res: Response): Promise<voi
         }
 
         const resultado = await turmaService.removerExercicioTurma(
-            id,
-            parseInt(exercicioId),
+            id as string,
+            parseInt(exercicioId as string),
             professorId
         );
 
@@ -396,7 +461,7 @@ export async function removerExercicio(req: Request, res: Response): Promise<voi
 export async function obterTrilha(req: Request, res: Response): Promise<void> {
     try {
         const { id } = req.params;
-        const trilha = await turmaService.obterTrilha(id);
+        const trilha = await turmaService.obterTrilha(id as string);
         res.json(trilha);
     } catch (error) {
         console.error('[ERROR] Erro ao obter trilha:', error);
@@ -411,9 +476,10 @@ export async function obterTrilha(req: Request, res: Response): Promise<void> {
 export async function criarModulo(req: Request, res: Response): Promise<void> {
     try {
         const { id } = req.params;
-        const professorId = req.usuario?.id;
+        const usuarioId = req.usuario?.id;
+        const tipoUsuario = req.usuario?.tipo;
 
-        if (!professorId) {
+        if (!usuarioId) {
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
@@ -427,7 +493,7 @@ export async function criarModulo(req: Request, res: Response): Promise<void> {
             return;
         }
 
-        const modulo = await turmaService.criarModulo(id, professorId, validacao.data);
+        const modulo = await turmaService.criarModulo(id as string, usuarioId, validacao.data, tipoUsuario);
 
         if (!modulo) {
             res.status(404).json({ message: 'Turma não encontrada' });
@@ -448,9 +514,10 @@ export async function criarModulo(req: Request, res: Response): Promise<void> {
 export async function atualizarModulo(req: Request, res: Response): Promise<void> {
     try {
         const { moduloId } = req.params;
-        const professorId = req.usuario?.id;
+        const usuarioId = req.usuario?.id;
+        const tipoUsuario = req.usuario?.tipo;
 
-        if (!professorId) {
+        if (!usuarioId) {
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
@@ -464,7 +531,7 @@ export async function atualizarModulo(req: Request, res: Response): Promise<void
             return;
         }
 
-        const modulo = await turmaService.atualizarModulo(moduloId, professorId, validacao.data);
+        const modulo = await turmaService.atualizarModulo(moduloId as string, usuarioId, validacao.data, tipoUsuario);
 
         if (!modulo) {
             res.status(404).json({ message: 'Módulo não encontrado' });
@@ -485,14 +552,15 @@ export async function atualizarModulo(req: Request, res: Response): Promise<void
 export async function removerModulo(req: Request, res: Response): Promise<void> {
     try {
         const { moduloId } = req.params;
-        const professorId = req.usuario?.id;
+        const usuarioId = req.usuario?.id;
+        const tipoUsuario = req.usuario?.tipo;
 
-        if (!professorId) {
+        if (!usuarioId) {
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
 
-        const resultado = await turmaService.removerModulo(moduloId, professorId);
+        const resultado = await turmaService.removerModulo(moduloId as string, usuarioId, tipoUsuario);
 
         if (!resultado.success) {
             res.status(400).json({ message: resultado.message });
@@ -513,9 +581,10 @@ export async function removerModulo(req: Request, res: Response): Promise<void> 
 export async function criarLicao(req: Request, res: Response): Promise<void> {
     try {
         const { moduloId } = req.params;
-        const professorId = req.usuario?.id;
+        const usuarioId = req.usuario?.id;
+        const tipoUsuario = req.usuario?.tipo;
 
-        if (!professorId) {
+        if (!usuarioId) {
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
@@ -529,7 +598,7 @@ export async function criarLicao(req: Request, res: Response): Promise<void> {
             return;
         }
 
-        const licao = await turmaService.criarLicao(moduloId, professorId, validacao.data);
+        const licao = await turmaService.criarLicao(moduloId as string, usuarioId, validacao.data, tipoUsuario);
 
         if (!licao) {
             res.status(404).json({ message: 'Módulo não encontrado' });
@@ -550,14 +619,15 @@ export async function criarLicao(req: Request, res: Response): Promise<void> {
 export async function removerLicao(req: Request, res: Response): Promise<void> {
     try {
         const { licaoId } = req.params;
-        const professorId = req.usuario?.id;
+        const usuarioId = req.usuario?.id;
+        const tipoUsuario = req.usuario?.tipo;
 
-        if (!professorId) {
+        if (!usuarioId) {
             res.status(401).json({ message: 'Não autenticado' });
             return;
         }
 
-        const resultado = await turmaService.removerLicao(licaoId, professorId);
+        const resultado = await turmaService.removerLicao(licaoId as string, usuarioId, tipoUsuario);
 
         if (!resultado.success) {
             res.status(400).json({ message: resultado.message });
@@ -589,7 +659,7 @@ export async function obterMeuProgresso(req: Request, res: Response): Promise<vo
             return;
         }
 
-        const progresso = await turmaService.obterProgressoAluno(id, alunoId);
+        const progresso = await turmaService.obterProgressoAluno(id as string, alunoId as string);
 
         if (!progresso) {
             res.status(404).json({ message: 'Você não está matriculado nesta turma' });
@@ -627,9 +697,9 @@ export async function registrarProgresso(req: Request, res: Response): Promise<v
         }
 
         const resultado = await turmaService.registrarProgresso(
-            id,
-            licaoId,
-            alunoId,
+            id as string,
+            licaoId as string,
+            alunoId as string,
             validacao.data
         );
 

@@ -1,10 +1,9 @@
+// Deve ser o primeiro import: carrega o .env antes de qualquer módulo ler process.env
+import 'dotenv/config';
 import { app } from './app.js';
-import dotenv from 'dotenv';
 import { connectDatabase } from './utils/database.js';
 import { logger } from './utils/logger.js';
 import chalk from 'chalk';
-
-dotenv.config();
 
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '0.0.0.0';
